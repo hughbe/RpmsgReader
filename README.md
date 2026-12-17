@@ -35,7 +35,7 @@ An Outlook message also keeps a copy of the licence in its `PidNameRightsManagem
 
 ## The file format
 
-An .rpmsg file starts with 8 bytes (`76 E8 04 60 C4 11 E3 86`), followed by blocks of up to 4096 bytes, each with a 12-byte header. [MS-OXORMMS] describes each block as compressed on its own with zlib, but some programs compress the whole file as one zlib stream and cut it into blocks, and the reader reads both. Decompressed, the blocks make a compound file. Its `\x06DataSpaces` storage holds the licence, and its `\x09DRMContent` stream holds the length of the message and the message encrypted with AES. `RpmsgFile.decompress(_:)` gives the compound file, and `encryptedContent()` gives the encrypted bytes.
+An .rpmsg file starts with 8 bytes (`76 E8 04 60 C4 11 E3 86`), followed by blocks of 4096 bytes or less, each with a 12-byte header. In the files Microsoft 365 writes, the blocks hold one zlib stream, flushed at the end of each block and never finished, so it has no final block and no checksum. The reader also reads files with each block compressed on its own. Decompressed, the blocks make a compound file. Its `\x06DataSpaces` storage holds the licence, and its `\x09DRMContent` stream holds the length of the message and the message encrypted with AES. `RpmsgFile.decompress(_:)` gives the compound file, and `encryptedContent()` gives the encrypted bytes.
 
 ### Damaged data
 
@@ -57,4 +57,4 @@ RPMSG_BENCHMARK=1 swift test -c release --filter BenchmarkTests
 
 ## Test data
 
-There are no public .rpmsg samples, so `Scripts/make-test-data.py` builds the test files as [MS-OXORMMS] and [MS-RMPR] describe them, with a licence for a made-up organization and random bytes for the encrypted content.
+`Scripts/make-test-data.py` builds the test files as [MS-OXORMMS] and [MS-RMPR] describe them, with a licence for a made-up organization and random bytes for the encrypted content. The block layout and the licence's shape were checked against a message encrypted by Microsoft 365, which isn't included because it has no licence for reuse.

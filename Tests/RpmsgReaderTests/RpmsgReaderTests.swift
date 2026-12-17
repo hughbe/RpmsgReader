@@ -57,10 +57,12 @@ final class RpmsgReaderTests: XCTestCase {
     }
 
     func testReadsOneStreamCutIntoBlocks() throws {
-        let file = try RpmsgFile(data: resource("one-stream.rpmsg"))
-        XCTAssertEqual(file.issues, [])
-        XCTAssertEqual(try RpmsgFile.decompress(resource("one-stream.rpmsg")), try resource("protected.cfb"))
-        checkPublishingLicense(try XCTUnwrap(file.license))
+        for name in ["one-stream.rpmsg", "one-stream-finished.rpmsg"] {
+            let file = try RpmsgFile(data: resource(name))
+            XCTAssertEqual(file.issues, [], name)
+            XCTAssertEqual(try RpmsgFile.decompress(resource(name)), try resource("protected.cfb"), name)
+            checkPublishingLicense(try XCTUnwrap(file.license))
+        }
     }
 
     func testReadsTheLicenseProperty() throws {
@@ -130,6 +132,29 @@ final class RpmsgReaderTests: XCTestCase {
         XCTAssertEqual(elements[2].attributes, ["attr": ""])
         XCTAssertEqual(XMLReader.elements(in: "<").count, 0)
         XCTAssertEqual(XMLReader.elements(in: "<a><![CDATA[x").first?.text, "x")
+    }
+
+    func testReadsAMicrosoft365License() throws {
+        // As Microsoft 365 writes them: a service as the issuer, the invariant language (127), and the person to ask
+        // for access as a "mailto:" URL with no name.
+        let license = try RightsLicense(xml: """
+        <?xml version="1.0"?><XrML version="1.2" xmlns=""><BODY type="Microsoft Rights Label" version="3.0">\
+        <ISSUEDTIME>2026-03-04T05:06</ISSUEDTIME><DESCRIPTOR><OBJECT><ID type="MS-GUID">{1}</ID><NAME>LCID 127:NAME \
+        Encrypt:DESCRIPTION Only recipients can read this message.;</NAME></OBJECT></DESCRIPTOR><ISSUER><OBJECT \
+        type="Group-Identity"><ID type="Federation">EXO.service@example.com</ID><NAME>EXO.service@example.com</NAME>\
+        </OBJECT></ISSUER><DISTRIBUTIONPOINT><OBJECT type="Referral-Info"><ID type="MS-GUID">{2}</ID><ADDRESS \
+        type="URL">mailto:bob@example.com</ADDRESS></OBJECT></DISTRIBUTIONPOINT><WORK><OBJECT><ID type="MS-GUID">{3}\
+        </ID></OBJECT><METADATA><OWNER><OBJECT><ID type="Federation"/><NAME>bob@example.com</NAME></OBJECT></OWNER>\
+        </METADATA></WORK></BODY></XrML><XrML version="1.2"><BODY type="LICENSE"></BODY></XrML>
+        """)
+        XCTAssertEqual(license.certificates.count, 2)
+        XCTAssertEqual(license.owner, "bob@example.com")
+        XCTAssertEqual(license.issuer?.idType, "Federation")
+        XCTAssertEqual(license.templateDescription(languageCode: 1033)?.name, "Encrypt")
+        XCTAssertEqual(license.templateDescription()?.languageCode, 127)
+        XCTAssertEqual(license.referral?.email, "bob@example.com")
+        XCTAssertNil(license.referral?.url)
+        XCTAssertNil(license.referral?.name)
     }
 
     func testTemplateDescriptions() {

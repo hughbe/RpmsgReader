@@ -96,8 +96,9 @@ public struct RightsLicense: Sendable, Hashable {
         return body?.element(atPath: "WORK/METADATA/OWNER/OBJECT/NAME")?.trimmedText
     }
 
-    /// Who issued the licence, from `ISSUER`. For a message, this is the person who protected it, as their
-    /// organization's server knows them.
+    /// Who issued the licence, from `ISSUER`. This is the person who protected the content, as their organization's
+    /// server knows them, or a service that protected it for them: for a message encrypted by Microsoft 365, the
+    /// Exchange Online service. `owner` is the person.
     public var issuer: RightsPrincipal? {
         return body?.element(atPath: "ISSUER/OBJECT").map(RightsPrincipal.init)
     }
@@ -139,8 +140,8 @@ public struct RightsLicense: Sendable, Hashable {
         return distributionPoint(type: "Extranet-License-Acquisition-URL")?.url
     }
 
-    /// The person to ask for access to the content, with a name and usually an email address, from the
-    /// `DISTRIBUTIONPOINT` of type "Referral-Info".
+    /// The person to ask for access to the content, from the `DISTRIBUTIONPOINT` of type "Referral-Info". Its `email`
+    /// is their email address. It may have no name.
     public var referral: RightsDistributionPoint? {
         return distributionPoint(type: "Referral-Info")
     }
@@ -247,9 +248,11 @@ public struct RightsDistributionPoint: Sendable, Hashable {
         addressType = object["ADDRESS"]?.attributes["type"]
     }
 
-    /// The address as a URL, if it is one.
+    /// The address as a URL, if it is a web address. Nil for an email address, which Microsoft 365 writes as a "mailto:"
+    /// URL.
     public var url: URL? {
-        guard let address, addressType?.caseInsensitiveCompare("email_alias") != .orderedSame else {
+        guard let address, addressType?.caseInsensitiveCompare("email_alias") != .orderedSame,
+              !address.lowercased().hasPrefix("mailto:") else {
             return nil
         }
         return URL(string: address)

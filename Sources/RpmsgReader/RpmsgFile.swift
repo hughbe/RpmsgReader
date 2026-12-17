@@ -102,10 +102,12 @@ public struct RpmsgFile {
     /// Decompresses blocks, each a 12-byte header (0x0FA0, the size after decompression and the size before) and
     /// compressed data.
     ///
-    /// [MS-OXORMMS] describes each block as compressed on its own with zlib. Some programs instead compress the whole
-    /// file as one zlib stream and cut it into blocks, so if the first block's stream doesn't end inside it, the blocks
-    /// are joined and read as one stream. Blocks of raw deflate data, with no zlib header, are read too. A damaged block
-    /// after the first ends the data, and is recorded as an issue.
+    /// Real files hold one zlib stream for the whole compound file, flushed at the end of each block so that each block
+    /// ends on a byte boundary, and never finished: there's no final deflate block and no Adler-32 checksum. If the
+    /// first block's stream doesn't end inside it, the blocks are joined and read this way. [MS-OXORMMS] can also be
+    /// read as saying that each block is compressed on its own, and files written that way are read too, as are blocks
+    /// of raw deflate data with no zlib header. A damaged block after the first ends the data, and is recorded as an
+    /// issue.
     static func decompressBlocks(_ data: Data) throws -> (data: Data, issues: [String]) {
         return try data.withUnsafeBytes { raw -> (Data, [String]) in
             var issues: [String] = []
@@ -188,7 +190,9 @@ public struct RpmsgFile {
         }
     }
 
-    /// Joins the data of each block and decompresses it as one zlib stream.
+    /// Joins the data of each block and decompresses it as one zlib stream. A stream that isn't finished, as in real
+    /// files, is read by adding an empty final block (`03 00`) after it and reading it as raw deflate data, without the
+    /// checksum.
     private static func decompressStream(_ raw: UnsafeRawBufferPointer, total: Int) throws -> (Data, [String]) {
         var joined: [UInt8] = []
         joined.reserveCapacity(raw.count)
@@ -206,7 +210,15 @@ public struct RpmsgFile {
         }
         let data: Data
         do {
-            data = try joined.withUnsafeBytes { try Inflate.decompress($0, format: .zlib, sizeHint: total, limit: max(total, 1) * 2).data }
+            let limit = max(total, 1) * 2
+            do {
+                data = try joined.withUnsafeBytes { try Inflate.decompress($0, format: .zlib, sizeHint: total, limit: limit).data }
+            } catch InflateError.truncated {
+                joined.append(contentsOf: [0x03, 0x00])
+                data = try joined.withUnsafeBytes {
+                    try Inflate.decompress(UnsafeRawBufferPointer(rebasing: $0.dropFirst(2)), format: .deflate, sizeHint: total, limit: limit).data
+                }
+            }
         } catch {
             throw RpmsgError.decompressionFailed(String(describing: error))
         }

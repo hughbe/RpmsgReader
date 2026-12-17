@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Writes the test files in Tests/RpmsgReaderTests/Resources.
 
-There are no public .rpmsg samples, so this script builds them the way [MS-OXORMMS] describes: a compound file
-([MS-CFB]) holding a \\x06DataSpaces storage with the licence and a \\x09DRMContent stream, cut into 4096-byte blocks
-that are each compressed with zlib and given a 12-byte header, after an 8-byte prefix. The licence follows the
+The files are built the way [MS-OXORMMS] describes: a compound file ([MS-CFB]) holding a \\x06DataSpaces storage with
+the licence and a \\x09DRMContent stream, compressed with zlib in 4096-byte blocks with a 12-byte header each, after
+an 8-byte prefix. The block layout matches a real file, which is one zlib stream flushed at the end of each block and
+never finished. Files with each block compressed on its own are made too. The licence follows the
 publishing licence template in [MS-RMPR] 2.2.9.7. The encrypted content is random bytes.
 
 Run it from the package's folder: python3 Scripts/make-test-data.py
@@ -289,15 +290,16 @@ def client_licensor_certificate(random):
 PREFIX = bytes.fromhex("76E80460C411E386")
 
 
-def compress_blocks(data, raw_deflate=False, one_stream=False):
+def compress_blocks(data, raw_deflate=False, one_stream=False, finished=False):
     out = bytearray()
     if one_stream:
-        # One zlib stream for the whole file, flushed at the end of each 4096 bytes and cut into blocks there.
+        # One zlib stream for the whole file, flushed at the end of each 4096 bytes and cut into blocks there. Real
+        # files never finish the stream, so it has no final block and no checksum.
         compressor = zlib.compressobj(6)
         for start in range(0, len(data), 4096):
             block = data[start:start + 4096]
             last = start + 4096 >= len(data)
-            compressed = compressor.compress(block) + compressor.flush(zlib.Z_FINISH if last else zlib.Z_SYNC_FLUSH)
+            compressed = compressor.compress(block) + compressor.flush(zlib.Z_FINISH if last and finished else zlib.Z_SYNC_FLUSH)
             out += struct.pack("<III", 0x0FA0, len(block), len(compressed)) + compressed
         return bytes(out)
     for start in range(0, len(data), 4096):
@@ -311,7 +313,8 @@ def compress_blocks(data, raw_deflate=False, one_stream=False):
     return bytes(out)
 
 
-def rpmsg(license_text, content, raw_deflate=False, one_stream=False, extra_storage_name="\x09DRMTransform"):
+def rpmsg(license_text, content, raw_deflate=False, one_stream=False, finished=False,
+          extra_storage_name="\x09DRMTransform"):
     license_bytes = license_text.encode("utf-8")
     plaintext_length = len(content) - 37
     drm_content = struct.pack("<Q", plaintext_length) + content
@@ -326,7 +329,7 @@ def rpmsg(license_text, content, raw_deflate=False, one_stream=False, extra_stor
         ]),
         Entry("\x09DRMContent", data=drm_content),
     ])
-    return container, PREFIX + compress_blocks(container, raw_deflate, one_stream)
+    return container, PREFIX + compress_blocks(container, raw_deflate, one_stream, finished)
 
 
 def main():
@@ -341,10 +344,12 @@ def main():
     with open(os.path.join(RESOURCES, "protected.cfb"), "wb") as f:
         f.write(container)
 
-    # The same file compressed as one zlib stream cut into blocks, as some programs write it.
-    _, data = rpmsg(license_text, content, one_stream=True)
-    with open(os.path.join(RESOURCES, "one-stream.rpmsg"), "wb") as f:
-        f.write(data)
+    # The same file compressed as one zlib stream cut into blocks, as real files are, and once more with the stream
+    # finished.
+    for name, finished in [("one-stream.rpmsg", False), ("one-stream-finished.rpmsg", True)]:
+        _, data = rpmsg(license_text, content, one_stream=True, finished=finished)
+        with open(os.path.join(RESOURCES, name), "wb") as f:
+            f.write(data)
 
     # A licence with an XML declaration, a byte order mark and CRLF line breaks, in blocks of raw deflate data, with
     # the transform's storage under another name.
