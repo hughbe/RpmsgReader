@@ -1,5 +1,5 @@
 {
-  "originHash" : "afe80453be083c2e08b8f070120d359377e7542c9e944773b272641a5252214b",
+  "originHash" : "7500c2567fa35669ec7166f60bebf1fb6b1dc9f4cb4e9715dee104339946da30",
   "pins" : [
     {
       "identity" : "compoundfilereader",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "315b0670af2dda41d3c4182de1aef78ca924dae4",
         "version" : "2.1.4"
+      }
+    },
+    {
+      "identity" : "inflate",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/Inflate",
+      "state" : {
+        "revision" : "4b3aa7d1652cfd27db0846075fd80e5e7b0826a2",
+        "version" : "1.0.0"
       }
     },
     {
