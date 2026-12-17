@@ -289,8 +289,17 @@ def client_licensor_certificate(random):
 PREFIX = bytes.fromhex("76E80460C411E386")
 
 
-def compress_blocks(data, raw_deflate=False):
+def compress_blocks(data, raw_deflate=False, one_stream=False):
     out = bytearray()
+    if one_stream:
+        # One zlib stream for the whole file, flushed at the end of each 4096 bytes and cut into blocks there.
+        compressor = zlib.compressobj(6)
+        for start in range(0, len(data), 4096):
+            block = data[start:start + 4096]
+            last = start + 4096 >= len(data)
+            compressed = compressor.compress(block) + compressor.flush(zlib.Z_FINISH if last else zlib.Z_SYNC_FLUSH)
+            out += struct.pack("<III", 0x0FA0, len(block), len(compressed)) + compressed
+        return bytes(out)
     for start in range(0, len(data), 4096):
         block = data[start:start + 4096]
         if raw_deflate:
@@ -302,7 +311,7 @@ def compress_blocks(data, raw_deflate=False):
     return bytes(out)
 
 
-def rpmsg(license_text, content, raw_deflate=False, extra_storage_name="\x09DRMTransform"):
+def rpmsg(license_text, content, raw_deflate=False, one_stream=False, extra_storage_name="\x09DRMTransform"):
     license_bytes = license_text.encode("utf-8")
     plaintext_length = len(content) - 37
     drm_content = struct.pack("<Q", plaintext_length) + content
@@ -317,7 +326,7 @@ def rpmsg(license_text, content, raw_deflate=False, extra_storage_name="\x09DRMT
         ]),
         Entry("\x09DRMContent", data=drm_content),
     ])
-    return container, PREFIX + compress_blocks(container, raw_deflate)
+    return container, PREFIX + compress_blocks(container, raw_deflate, one_stream)
 
 
 def main():
@@ -331,6 +340,11 @@ def main():
         f.write(data)
     with open(os.path.join(RESOURCES, "protected.cfb"), "wb") as f:
         f.write(container)
+
+    # The same file compressed as one zlib stream cut into blocks, as some programs write it.
+    _, data = rpmsg(license_text, content, one_stream=True)
+    with open(os.path.join(RESOURCES, "one-stream.rpmsg"), "wb") as f:
+        f.write(data)
 
     # A licence with an XML declaration, a byte order mark and CRLF line breaks, in blocks of raw deflate data, with
     # the transform's storage under another name.

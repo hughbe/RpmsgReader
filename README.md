@@ -35,7 +35,7 @@ An Outlook message also keeps a copy of the licence in its `PidNameRightsManagem
 
 ## The file format
 
-An .rpmsg file starts with 8 bytes (`76 E8 04 60 C4 11 E3 86`), followed by blocks of up to 4096 bytes, each with a 12-byte header and compressed with zlib. Decompressed, the blocks make a compound file. Its `\x06DataSpaces` storage holds the licence, and its `\x09DRMContent` stream holds the length of the message and the message encrypted with AES. `RpmsgFile.decompress(_:)` gives the compound file, and `encryptedContent()` gives the encrypted bytes.
+An .rpmsg file starts with 8 bytes (`76 E8 04 60 C4 11 E3 86`), followed by blocks of up to 4096 bytes, each with a 12-byte header. [MS-OXORMMS] describes each block as compressed on its own with zlib, but some programs compress the whole file as one zlib stream and cut it into blocks, and the reader reads both. Decompressed, the blocks make a compound file. Its `\x06DataSpaces` storage holds the licence, and its `\x09DRMContent` stream holds the length of the message and the message encrypted with AES. `RpmsgFile.decompress(_:)` gives the compound file, and `encryptedContent()` gives the encrypted bytes.
 
 ### Damaged data
 

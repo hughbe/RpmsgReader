@@ -99,9 +99,13 @@ public struct RpmsgFile {
         return try decompressBlocks(data.dropFirst(prefix.count))
     }
 
-    /// Decompresses blocks, each a 12-byte header (0x0FA0, the size after decompression and the size before) and zlib
-    /// data. Blocks of raw deflate data, with no zlib header, are read too. A damaged block after the first ends the
-    /// data, and is recorded as an issue.
+    /// Decompresses blocks, each a 12-byte header (0x0FA0, the size after decompression and the size before) and
+    /// compressed data.
+    ///
+    /// [MS-OXORMMS] describes each block as compressed on its own with zlib. Some programs instead compress the whole
+    /// file as one zlib stream and cut it into blocks, so if the first block's stream doesn't end inside it, the blocks
+    /// are joined and read as one stream. Blocks of raw deflate data, with no zlib header, are read too. A damaged block
+    /// after the first ends the data, and is recorded as an issue.
     static func decompressBlocks(_ data: Data) throws -> (data: Data, issues: [String]) {
         return try data.withUnsafeBytes { raw -> (Data, [String]) in
             var issues: [String] = []
@@ -119,6 +123,10 @@ public struct RpmsgFile {
                 total += Int(uint32(position + 4))
                 position += 12 + Int(uint32(position + 8))
             }
+            if position > 0, isOneStream(UnsafeRawBufferPointer(rebasing: raw[12..<min(12 + Int(uint32(8)), count)]), size: Int(uint32(4))) {
+                return try decompressStream(raw, total: total)
+            }
+
             var output = Data()
             output.reserveCapacity(min(total, count * 1032))
 
@@ -165,11 +173,58 @@ public struct RpmsgFile {
         }
     }
 
+    /// Whether a block holds the start of a zlib stream that goes on into the blocks after it.
+    private static func isOneStream(_ input: UnsafeRawBufferPointer, size: Int) -> Bool {
+        guard looksLikeZlib(input) else {
+            return false
+        }
+        do {
+            _ = try Inflate.decompress(input, format: .zlib, sizeHint: size, limit: size * 2 + 65_536)
+            return false
+        } catch InflateError.truncated {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Joins the data of each block and decompresses it as one zlib stream.
+    private static func decompressStream(_ raw: UnsafeRawBufferPointer, total: Int) throws -> (Data, [String]) {
+        var joined: [UInt8] = []
+        joined.reserveCapacity(raw.count)
+        var issues: [String] = []
+        var offset = 0
+        while offset + 12 <= raw.count, raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self) == blockCheck.littleEndian {
+            let sizeBefore = Int(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: offset + 8, as: UInt32.self)))
+            let start = offset + 12
+            let end = min(start + sizeBefore, raw.count)
+            joined.append(contentsOf: UnsafeRawBufferPointer(rebasing: raw[start..<end]))
+            offset = start + sizeBefore
+        }
+        if offset < raw.count {
+            issues.append("The data at byte \(offset) doesn't start with a valid block header, so the data ends there.")
+        }
+        let data: Data
+        do {
+            data = try joined.withUnsafeBytes { try Inflate.decompress($0, format: .zlib, sizeHint: total, limit: max(total, 1) * 2).data }
+        } catch {
+            throw RpmsgError.decompressionFailed(String(describing: error))
+        }
+        if data.count != total {
+            issues.append("The blocks decompressed to \(data.count) bytes rather than the \(total) their headers give.")
+        }
+        return (data, issues)
+    }
+
+    /// Whether data starts with a zlib header: two bytes whose value, big-endian, is a multiple of 31, with the deflate
+    /// method in the first.
+    private static func looksLikeZlib(_ input: UnsafeRawBufferPointer) -> Bool {
+        return input.count >= 2 && input[0] & 0x0F == 8 && (UInt16(input[0]) << 8 | UInt16(input[1])) % 31 == 0
+    }
+
     private static func decompressBlock(_ input: UnsafeRawBufferPointer, size: Int) throws -> Data {
-        // A zlib header is two bytes whose value, big-endian, is a multiple of 31, with the deflate method in the first.
-        let looksLikeZlib = input.count >= 2 && input[0] & 0x0F == 8 && (UInt16(input[0]) << 8 | UInt16(input[1])) % 31 == 0
         let limit = max(size, 4096)
-        if looksLikeZlib, let result = try? Inflate.decompress(input, format: .zlib, sizeHint: size, limit: limit) {
+        if looksLikeZlib(input), let result = try? Inflate.decompress(input, format: .zlib, sizeHint: size, limit: limit) {
             return result.data
         }
         return try Inflate.decompress(input, format: .deflate, sizeHint: size, limit: limit).data

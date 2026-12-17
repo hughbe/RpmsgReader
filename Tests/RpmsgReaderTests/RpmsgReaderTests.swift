@@ -56,6 +56,13 @@ final class RpmsgReaderTests: XCTestCase {
         checkPublishingLicense(license)
     }
 
+    func testReadsOneStreamCutIntoBlocks() throws {
+        let file = try RpmsgFile(data: resource("one-stream.rpmsg"))
+        XCTAssertEqual(file.issues, [])
+        XCTAssertEqual(try RpmsgFile.decompress(resource("one-stream.rpmsg")), try resource("protected.cfb"))
+        checkPublishingLicense(try XCTUnwrap(file.license))
+    }
+
     func testReadsTheLicenseProperty() throws {
         let license = try RightsLicense(rightsManagementLicense: resource("license-property.bin"))
         checkPublishingLicense(license)
