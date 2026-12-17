@@ -1,0 +1,42 @@
+{
+  "originHash" : "afe80453be083c2e08b8f070120d359377e7542c9e944773b272641a5252214b",
+  "pins" : [
+    {
+      "identity" : "compoundfilereader",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/CompoundFileReader",
+      "state" : {
+        "revision" : "3fcbd0524d966c807093e918082c1a981d4c9fdc",
+        "version" : "2.1.2"
+      }
+    },
+    {
+      "identity" : "datastream",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/DataStream",
+      "state" : {
+        "revision" : "315b0670af2dda41d3c4182de1aef78ca924dae4",
+        "version" : "2.1.4"
+      }
+    },
+    {
+      "identity" : "swiftbitfield",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/SwiftBitField",
+      "state" : {
+        "revision" : "720902c12584401b9b66504f03529ea9dcd9d019",
+        "version" : "1.0.2"
+      }
+    },
+    {
+      "identity" : "windowsdatatypes",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hughbe/WindowsDataTypes",
+      "state" : {
+        "revision" : "e43277984350e5c4aae74a9ef705debf90403454",
+        "version" : "1.2.2"
+      }
+    }
+  ],
+  "version" : 3
+}
