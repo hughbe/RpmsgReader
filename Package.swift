@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "RpmsgReader", targets: ["RpmsgReader"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/hughbe/CompoundFileReader", from: "2.1.1"),
+        .package(url: "https://github.com/hughbe/CompoundFileReader", from: "2.1.6"),
         .package(url: "https://github.com/hughbe/Inflate", from: "1.0.0"),
     ],
     targets: [
