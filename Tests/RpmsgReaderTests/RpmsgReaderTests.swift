@@ -4,7 +4,8 @@ import XCTest
 
 final class RpmsgReaderTests: XCTestCase {
     func resource(_ name: String) throws -> Data {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Resources"))
+        // Bundle's own lookup crashes in Foundation on Linux with Swift 5.9 for a file in a subfolder.
+        let url = try XCTUnwrap(Bundle.module.resourceURL).appendingPathComponent("Resources/\(name)")
         return try Data(contentsOf: url)
     }
 

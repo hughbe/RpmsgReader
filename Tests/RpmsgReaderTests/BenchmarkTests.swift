@@ -9,7 +9,7 @@ final class BenchmarkTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["RPMSG_BENCHMARK"] != nil else {
             throw XCTSkip("Set RPMSG_BENCHMARK=1 to run the benchmark.")
         }
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "protected", withExtension: "rpmsg", subdirectory: "Resources"))
+        let url = try XCTUnwrap(Bundle.module.resourceURL).appendingPathComponent("Resources/protected.rpmsg")
         let file = try Data(contentsOf: url)
 
         // Each block is compressed on its own, so repeating the blocks makes a larger file.

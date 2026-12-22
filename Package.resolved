@@ -1,5 +1,4 @@
 {
-  "originHash" : "7500c2567fa35669ec7166f60bebf1fb6b1dc9f4cb4e9715dee104339946da30",
   "pins" : [
     {
       "identity" : "compoundfilereader",
@@ -47,5 +46,5 @@
       }
     }
   ],
-  "version" : 3
+  "version" : 2
 }
